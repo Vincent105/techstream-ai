@@ -26,30 +26,30 @@ const getTodayDateKey = () => {
 };
 
 const formatDateForDisplay = (dateKey: string) => {
-    if (dateKey.length !== 8) return "新聞";
-    const year = dateKey.substring(0, 4);
-    const month = dateKey.substring(4, 6);
-    const day = dateKey.substring(6, 8);
-    const date = new Date(`${year}-${month}-${day}T00:00:00`); // Avoid timezone issues
-    return date.toLocaleDateString('zh-TW', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-    });
+  if (dateKey.length !== 8) return "新聞";
+  const year = dateKey.substring(0, 4);
+  const month = dateKey.substring(4, 6);
+  const day = dateKey.substring(6, 8);
+  const date = new Date(`${year}-${month}-${day}T00:00:00`); // Avoid timezone issues
+  return date.toLocaleDateString('zh-TW', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
 };
 
 function jwtDecode(token: string) {
-    try {
-        const base64Url = token.split('.')[1];
-        const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-        const jsonPayload = decodeURIComponent(atob(base64).split('').map(function(c) {
-            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-        }).join(''));
-        return JSON.parse(jsonPayload);
-    } catch (e) {
-        console.error("Failed to decode JWT", e);
-        return null;
-    }
+  try {
+    const base64Url = token.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(atob(base64).split('').map(function (c) {
+      return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+    return JSON.parse(jsonPayload);
+  } catch (e) {
+    console.error("Failed to decode JWT", e);
+    return null;
+  }
 }
 
 const App: React.FC = () => {
@@ -58,10 +58,10 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeSource, setActiveSource] = useState<string>('');
-  
+
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateKey());
   const [archivedDates, setArchivedDates] = useState<string[]>([]);
-  
+
   const [summary, setSummary] = useState<ComprehensiveSummaryData | null>(null);
   const [isGeneratingSummary, setIsGeneratingSummary] = useState<boolean>(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -71,13 +71,13 @@ const App: React.FC = () => {
   const handleLoginSuccess = useCallback((credentialResponse: any) => {
     const decoded: any = jwtDecode(credentialResponse.credential);
     if (decoded) {
-        const userProfile: UserProfile = {
-            name: decoded.name,
-            email: decoded.email,
-            picture: decoded.picture,
-        };
-        setUser(userProfile);
-        storageManager.setUserProfile(userProfile);
+      const userProfile: UserProfile = {
+        name: decoded.name,
+        email: decoded.email,
+        picture: decoded.picture,
+      };
+      setUser(userProfile);
+      storageManager.setUserProfile(userProfile);
     }
   }, []);
 
@@ -85,14 +85,14 @@ const App: React.FC = () => {
     setUser(null);
     storageManager.removeUserProfile();
     if (window.google?.accounts?.id) {
-        window.google.accounts.id.disableAutoSelect();
+      window.google.accounts.id.disableAutoSelect();
     }
   }, []);
 
   useEffect(() => {
     const savedUser = storageManager.getUserProfile();
     if (savedUser) {
-        setUser(savedUser);
+      setUser(savedUser);
     }
   }, []);
 
@@ -100,79 +100,91 @@ const App: React.FC = () => {
     setIsGeneratingSummary(true);
     setSummaryError(null);
     try {
-        const generatedSummary = await generateComprehensiveSummary(feeds);
-        setSummary(generatedSummary);
-        const currentData = storageManager.getNewsDataForDate(dateKey);
-        if (currentData) {
-            storageManager.setNewsDataForDate(dateKey, { ...currentData, summary: generatedSummary });
-        }
+      const generatedSummary = await generateComprehensiveSummary(feeds);
+      setSummary(generatedSummary);
+      const currentData = storageManager.getNewsDataForDate(dateKey);
+      if (currentData) {
+        const updatedData = { ...currentData, summary: generatedSummary };
+        storageManager.setNewsDataForDate(dateKey, updatedData);
+        await storageManager.saveRemoteNewsData(dateKey, updatedData); // Save to remote too
+      }
     } catch (err: any) {
-        console.error("Failed to generate summary", err);
-        let errorMessage = '無法生成 AI 綜合彙整。';
-        const errorString = err.toString();
-        if (errorString.includes('429') || errorString.includes('RESOURCE_EXHAUSTED')) {
-            errorMessage = 'API 用量已達上限，請稍後再試。';
-        }
-        setSummaryError(errorMessage);
+      console.error("Failed to generate summary", err);
+      let errorMessage = '無法生成 AI 綜合彙整。';
+      const errorString = err.toString();
+      if (errorString.includes('429') || errorString.includes('RESOURCE_EXHAUSTED')) {
+        errorMessage = 'API 用量已達上限，請稍後再試。';
+      }
+      setSummaryError(errorMessage);
     } finally {
-        setIsGeneratingSummary(false);
+      setIsGeneratingSummary(false);
     }
   }, []);
 
   const handleRegenerateSummary = useCallback(async () => {
     if (rawFeeds && Object.keys(rawFeeds).length > 0) {
-        await generateAndCacheSummary(selectedDate, rawFeeds);
+      await generateAndCacheSummary(selectedDate, rawFeeds);
     } else {
-        setSummaryError("無法重新彙整：缺少原始新聞資料。");
-        console.warn("Cannot regenerate summary: raw feeds are not available for the selected date.");
+      setSummaryError("無法重新彙整：缺少原始新聞資料。");
+      console.warn("Cannot regenerate summary: raw feeds are not available for the selected date.");
     }
   }, [generateAndCacheSummary, selectedDate, rawFeeds]);
 
   const loadArticlesForDate = useCallback(async (dateKey: string) => {
-      setLoading(true);
-      setError(null);
-      setArticles([]);
-      setRawFeeds({});
-      setActiveSource('');
-      setSummary(null);
-      setIsGeneratingSummary(false);
-      setSummaryError(null);
-      
-      const cachedData = storageManager.getNewsDataForDate(dateKey);
-      
+    setLoading(true);
+    setError(null);
+    setArticles([]);
+    setRawFeeds({});
+    setActiveSource('');
+    setSummary(null);
+    setIsGeneratingSummary(false);
+    setSummaryError(null);
+
+    let cachedData = storageManager.getNewsDataForDate(dateKey);
+
+    // If not in local, try remote
+    if (!cachedData) {
+      cachedData = await storageManager.getRemoteNewsData(dateKey);
       if (cachedData) {
-          setArticles(cachedData.articles);
-          setRawFeeds(cachedData.rawFeeds || {});
-          setSummary(cachedData.summary || null);
-          setLoading(false);
-
-          if (dateKey === getTodayDateKey() && !cachedData.summary && Object.keys(cachedData.rawFeeds || {}).length > 0) {
-              generateAndCacheSummary(dateKey, cachedData.rawFeeds!);
-          }
-
-      } else if (dateKey === getTodayDateKey()) {
-          try {
-              const { articles: fetchedArticles, rawFeeds: fetchedRawFeeds } = await fetchAndParseFeeds(RSS_FEEDS);
-              const articlesWithIds = fetchedArticles.map((article, index) => ({
-                  ...article,
-                  id: `${article.link}-${index}-${dateKey}`,
-              }));
-              setArticles(articlesWithIds);
-              setRawFeeds(fetchedRawFeeds);
-              storageManager.setNewsDataForDate(dateKey, { articles: articlesWithIds, rawFeeds: fetchedRawFeeds, summary: null });
-              setArchivedDates(storageManager.getArchivedDates());
-              generateAndCacheSummary(dateKey, fetchedRawFeeds);
-          } catch (err) {
-              console.error(err);
-              setError('無法載入新聞。請稍後再試。');
-          } finally {
-              setLoading(false);
-          }
-      } else {
-          setError(`沒有 ${formatDateForDisplay(dateKey)} 的新聞資料。`);
-          setLoading(false);
+        storageManager.setNewsDataForDate(dateKey, cachedData);
       }
-      setSelectedDate(dateKey);
+    }
+
+    if (cachedData) {
+      setArticles(cachedData.articles);
+      setRawFeeds(cachedData.rawFeeds || {});
+      setSummary(cachedData.summary || null);
+      setLoading(false);
+
+      if (dateKey === getTodayDateKey() && !cachedData.summary && Object.keys(cachedData.rawFeeds || {}).length > 0) {
+        generateAndCacheSummary(dateKey, cachedData.rawFeeds!);
+      }
+
+    } else if (dateKey === getTodayDateKey()) {
+      try {
+        const { articles: fetchedArticles, rawFeeds: fetchedRawFeeds } = await fetchAndParseFeeds(RSS_FEEDS);
+        const articlesWithIds = fetchedArticles.map((article, index) => ({
+          ...article,
+          id: `${article.link}-${index}-${dateKey}`,
+        }));
+        setArticles(articlesWithIds);
+        setRawFeeds(fetchedRawFeeds);
+        const newData = { articles: articlesWithIds, rawFeeds: fetchedRawFeeds, summary: null };
+        storageManager.setNewsDataForDate(dateKey, newData);
+        await storageManager.saveRemoteNewsData(dateKey, newData);
+        setArchivedDates(storageManager.getArchivedDates());
+        generateAndCacheSummary(dateKey, fetchedRawFeeds);
+      } catch (err) {
+        console.error(err);
+        setError('無法載入新聞。請稍後再試。');
+      } finally {
+        setLoading(false);
+      }
+    } else {
+      setError(`沒有 ${formatDateForDisplay(dateKey)} 的新聞資料。`);
+      setLoading(false);
+    }
+    setSelectedDate(dateKey);
   }, [generateAndCacheSummary]);
 
   useEffect(() => {
@@ -197,9 +209,9 @@ const App: React.FC = () => {
       return acc;
     }, {});
   }, [articles]);
-  
+
   const sortedSources = useMemo(() => {
-    const sources = Object.keys(groupedArticles).sort((a, b) => 
+    const sources = Object.keys(groupedArticles).sort((a, b) =>
       groupedArticles[b].length - groupedArticles[a].length
     );
     if (articles.length > 0) {
@@ -220,49 +232,49 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-primary font-sans">
-      <Header 
+      <Header
         user={user}
         onLogin={handleLoginSuccess}
         onLogout={handleLogout}
       />
       <main className="container mx-auto p-4 md:p-6 lg:p-8">
         <div className="flex flex-col lg:flex-row gap-8">
-            <div className="flex-grow">
-                <h2 className="text-2xl font-bold text-text-primary mb-4">
-                    {formatDateForDisplay(selectedDate)} 的新聞
-                </h2>
-                {loading && <LoadingSpinner />}
-                {error && (
-                <div className="text-center text-error bg-error-bg border border-error-border p-4 rounded-lg">
-                    <p className="font-semibold">發生錯誤</p>
-                    <p>{error}</p>
-                </div>
-                )}
-                {!loading && !error && articles.length > 0 && (
-                    <NewsList 
-                        groupedArticles={groupedArticles} 
-                        activeSource={activeSource}
-                        setActiveSource={setActiveSource}
-                        sortedSources={sortedSources}
-                        rawRssContent={rawFeeds[activeSource]}
-                        summaryData={summary}
-                        isGeneratingSummary={isGeneratingSummary}
-                        summaryError={summaryError}
-                        onRegenerateSummary={handleRegenerateSummary}
-                    />
-                )}
-                 {!loading && !error && articles.length === 0 && (
-                    <div className="bg-secondary text-center p-8 rounded-xl border border-border-color shadow-lg">
-                        <p className="text-text-secondary">這天沒有新聞可顯示。</p>
-                    </div>
-                )}
-            </div>
+          <div className="flex-grow">
+            <h2 className="text-2xl font-bold text-text-primary mb-4">
+              {formatDateForDisplay(selectedDate)} 的新聞
+            </h2>
+            {loading && <LoadingSpinner />}
+            {error && (
+              <div className="text-center text-error bg-error-bg border border-error-border p-4 rounded-lg">
+                <p className="font-semibold">發生錯誤</p>
+                <p>{error}</p>
+              </div>
+            )}
+            {!loading && !error && articles.length > 0 && (
+              <NewsList
+                groupedArticles={groupedArticles}
+                activeSource={activeSource}
+                setActiveSource={setActiveSource}
+                sortedSources={sortedSources}
+                rawRssContent={rawFeeds[activeSource]}
+                summaryData={summary}
+                isGeneratingSummary={isGeneratingSummary}
+                summaryError={summaryError}
+                onRegenerateSummary={handleRegenerateSummary}
+              />
+            )}
+            {!loading && !error && articles.length === 0 && (
+              <div className="bg-secondary text-center p-8 rounded-xl border border-border-color shadow-lg">
+                <p className="text-text-secondary">這天沒有新聞可顯示。</p>
+              </div>
+            )}
+          </div>
 
-            <ArchiveSidebar 
-                archivedDates={archivedDates}
-                selectedDate={selectedDate}
-                onSelectDate={handleDateSelect}
-            />
+          <ArchiveSidebar
+            archivedDates={archivedDates}
+            selectedDate={selectedDate}
+            onSelectDate={handleDateSelect}
+          />
         </div>
       </main>
     </div>

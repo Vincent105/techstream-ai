@@ -94,45 +94,70 @@ export const setTranslation = (articleId: string, translation: Translation): voi
 
 // Article & RSS Caching Management
 export const getNewsDataForDate = (dateKey: string): DailyNewsData | null => {
-    try {
-        const storedData = localStorage.getItem(`${ARTICLES_PREFIX}${dateKey}`);
-        if (!storedData) return null;
-        
-        const parsedData = JSON.parse(storedData);
+  try {
+    const storedData = localStorage.getItem(`${ARTICLES_PREFIX}${dateKey}`);
+    if (!storedData) return null;
 
-        // Backward compatibility for old format (which was just an object of articles)
-        if (Array.isArray(parsedData)) {
-            return {
-                articles: parsedData,
-                rawFeeds: {}
-            };
-        }
+    const parsedData = JSON.parse(storedData);
 
-        return parsedData as DailyNewsData;
-    } catch (error) {
-        console.error("Failed to get news data from localStorage", error);
-        return null;
+    // Backward compatibility for old format (which was just an object of articles)
+    if (Array.isArray(parsedData)) {
+      return {
+        articles: parsedData,
+        rawFeeds: {}
+      };
     }
+
+    return parsedData as DailyNewsData;
+  } catch (error) {
+    console.error("Failed to get news data from localStorage", error);
+    return null;
+  }
 };
 
 export const setNewsDataForDate = (dateKey: string, data: DailyNewsData): void => {
-    try {
-        localStorage.setItem(`${ARTICLES_PREFIX}${dateKey}`, JSON.stringify(data));
-    } catch (error) {
-        console.error("Failed to set news data in localStorage", error);
-    }
+  try {
+    localStorage.setItem(`${ARTICLES_PREFIX}${dateKey}`, JSON.stringify(data));
+  } catch (error) {
+    console.error("Failed to set news data in localStorage", error);
+  }
+};
+
+
+// Remote Database Management (Cloudflare D1)
+export const getRemoteNewsData = async (dateKey: string): Promise<DailyNewsData | null> => {
+  try {
+    const response = await fetch(`/api/news?date=${dateKey}`);
+    if (!response.ok) return null;
+    return await response.json();
+  } catch (error) {
+    console.error("Failed to fetch news from D1", error);
+    return null;
+  }
+};
+
+export const saveRemoteNewsData = async (dateKey: string, data: DailyNewsData): Promise<void> => {
+  try {
+    await fetch('/api/news', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dateKey, content: data })
+    });
+  } catch (error) {
+    console.error("Failed to save news to D1", error);
+  }
 };
 
 export const getArchivedDates = (): string[] => {
-    try {
-        const keys = Object.keys(localStorage)
-            .filter(key => key.startsWith(ARTICLES_PREFIX))
-            .map(key => key.replace(ARTICLES_PREFIX, ''));
-        
-        // Sort dates descending (newest first)
-        return keys.sort((a, b) => b.localeCompare(a));
-    } catch (error) {
-        console.error("Failed to get archived dates from localStorage", error);
-        return [];
-    }
+  try {
+    const keys = Object.keys(localStorage)
+      .filter(key => key.startsWith(ARTICLES_PREFIX))
+      .map(key => key.replace(ARTICLES_PREFIX, ''));
+
+    // Sort dates descending (newest first)
+    return Array.from(new Set(keys)).sort((a, b) => b.localeCompare(a));
+  } catch (error) {
+    console.error("Failed to get archived dates from localStorage", error);
+    return [];
+  }
 };

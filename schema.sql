@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS daily_news (
+  date_key TEXT PRIMARY KEY,
+  content TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
